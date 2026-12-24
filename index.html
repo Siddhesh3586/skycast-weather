@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>SkyCast — Live Weather Studio | Mausam dekho, din plan karo</title>
+<meta name="description" content="SkyCast is a live weather studio: real current conditions, next-24-hours and 7-day forecasts, air quality and a smart plan-your-day panel for any city. Live data from Open-Meteo. Mausam dekho, din plan karo.">
+<meta name="theme-color" content="#0b2b33">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SkyCast — Live Weather Studio">
+<meta property="og:description" content="Real live weather for any city — hourly + 7-day forecast, AQI and a plan-your-day score. Mausam dekho, din plan karo.">
+<meta property="og:url" content="https://siddhesh3586.github.io/skycast-weather/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='24' cy='24' r='13' fill='%23f2a93b'/%3E%3Cpath d='M18 50a10 10 0 0 1 2-19.8A14 14 0 0 1 47 34a9 9 0 0 1-2 16z' fill='%23fdf6e9'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://api.open-meteo.com">
+<link rel="preconnect" href="https://geocoding-api.open-meteo.com">
+<link rel="preconnect" href="https://air-quality-api.open-meteo.com">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-sky="day-clear">
+<canvas id="skyCanvas" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+<a class="skip-link" href="#main">Skip to weather</a>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="34" height="34"><circle cx="24" cy="24" r="13" fill="#f2a93b"/><path d="M18 52a10 10 0 0 1 2-19.8A14 14 0 0 1 47 36a9 9 0 0 1-2 16z" fill="#fdf6e9"/></svg>
+    </span>
+    <span class="brand-text"><strong>SkyCast</strong><small>Live Weather Studio</small></span>
+  </div>
+  <div class="top-actions">
+    <div class="unit-toggle" role="group" aria-label="Temperature unit">
+      <button type="button" id="unitC" class="unit-btn is-active" aria-pressed="true">°C</button>
+      <button type="button" id="unitF" class="unit-btn" aria-pressed="false">°F</button>
+    </div>
+    <button type="button" id="refreshBtn" class="icon-btn" aria-label="Refresh weather" title="Refresh">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+    </button>
+    <button type="button" id="copyBtn" class="icon-btn" aria-label="Copy weather summary" title="Copy summary">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <!-- Search -->
+  <section class="search-zone" aria-label="Find a city">
+    <div class="search-row">
+      <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <input id="searchInput" type="search" placeholder="Search any city — try Kochi, London, Tokyo…" autocomplete="off"
+               role="combobox" aria-expanded="false" aria-controls="searchResults" aria-autocomplete="list" aria-label="Search any city">
+        <div id="searchResults" class="search-results" role="listbox" aria-label="City results" hidden></div>
+      </div>
+      <button type="button" id="locateBtn" class="locate-btn">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/></svg>
+        <span>Use my location</span>
+      </button>
+    </div>
+    <p id="locateMsg" class="locate-msg" role="status" hidden></p>
+    <div id="presetChips" class="chips" aria-label="Popular cities"></div>
+  </section>
+
+  <!-- Loading skeleton -->
+  <section id="skeleton" class="skeleton" aria-hidden="true">
+    <div class="sk sk-hero"></div>
+    <div class="sk-grid"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
+    <div class="sk sk-wide"></div>
+  </section>
+  <p id="loadingNote" class="sr-only" role="status">Loading live weather…</p>
+
+  <!-- Error state -->
+  <section id="errorState" class="error-state card" hidden>
+    <div class="error-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17.5 19a4.5 4.5 0 0 0 .4-8.97A7 7 0 0 0 4.3 12.6 4 4 0 0 0 6 19z"/><path d="M12 12v4M12 19h.01"/></svg>
+    </div>
+    <h2>Couldn’t load live weather</h2>
+    <p id="errorText">The weather service didn’t respond. Check your connection and try again — SkyCast never makes up numbers.</p>
+    <button type="button" id="retryBtn" class="primary-btn">Retry</button>
+  </section>
+
+  <div id="content" hidden>
+    <!-- Hero -->
+    <section class="hero card" aria-label="Current weather">
+      <div class="hero-top">
+        <div>
+          <h1 id="cityName" class="city-name">—</h1>
+          <p id="cityMeta" class="city-meta">—</p>
+          <p class="local-time"><span id="localTime">—</span> local time</p>
+        </div>
+        <button type="button" id="saveCityBtn" class="save-btn" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-4.5L5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          <span id="saveCityLabel">Save city</span>
+        </button>
+      </div>
+      <div class="hero-main">
+        <div class="hero-temp-wrap">
+          <p class="hero-temp" aria-live="polite"><span id="bigTemp">--</span><span id="bigTempUnit" class="hero-temp-unit">°C</span></p>
+          <p id="conditionLabel" class="condition-label">—</p>
+          <p class="feels">Feels like <strong id="feelsLike">—</strong></p>
+        </div>
+        <div id="conditionIcon" class="condition-icon" aria-hidden="true"></div>
+      </div>
+      <div class="hero-facts">
+        <div class="fact"><span class="fact-label">Today</span><strong><span id="todayHigh">—</span> / <span id="todayLow">—</span></strong></div>
+        <div class="fact"><span class="fact-label">Sunrise</span><strong id="sunrise">—</strong></div>
+        <div class="fact"><span class="fact-label">Sunset</span><strong id="sunset">—</strong></div>
+        <div class="fact"><span class="fact-label">Updated</span><strong id="updatedAt">—</strong></div>
+      </div>
+      <p id="cachedBadge" class="cached-badge" hidden></p>
+    </section>
+
+    <!-- Stat grid -->
+    <section aria-label="Weather details">
+      <h2 class="section-title">Right now, in detail</h2>
+      <div class="stat-grid" id="statGrid">
+        <article class="stat card"><span class="stat-label">Humidity</span><strong class="stat-value" id="statHumidity">—</strong><span class="stat-sub" id="statHumiditySub"></span><div class="meter"><i id="meterHumidity"></i></div></article>
+        <article class="stat card"><span class="stat-label">Wind</span><strong class="stat-value" id="statWind">—</strong><span class="stat-sub" id="statWindSub"></span><div class="meter"><i id="meterWind"></i></div></article>
+        <article class="stat card"><span class="stat-label">Pressure</span><strong class="stat-value" id="statPressure">—</strong><span class="stat-sub">sea level</span><div class="meter"><i id="meterPressure"></i></div></article>
+        <article class="stat card"><span class="stat-label">Cloud cover</span><strong class="stat-value" id="statCloud">—</strong><span class="stat-sub" id="statCloudSub"></span><div class="meter"><i id="meterCloud"></i></div></article>
+        <article class="stat card"><span class="stat-label">Precipitation</span><strong class="stat-value" id="statPrecip">—</strong><span class="stat-sub">in the last hour</span><div class="meter"><i id="meterPrecip"></i></div></article>
+        <article class="stat card"><span class="stat-label">UV index (max today)</span><strong class="stat-value" id="statUv">—</strong><span class="stat-sub" id="statUvSub"></span><div class="meter meter-uv"><i id="meterUv"></i></div></article>
+        <article class="stat card stat-aqi"><span class="stat-label">Air quality (US AQI)</span><strong class="stat-value" id="statAqi">—</strong><span class="stat-sub" id="statAqiSub"></span><div class="meter meter-aqi"><i id="meterAqi"></i></div></article>
+        <article class="stat card"><span class="stat-label">Particles</span><strong class="stat-value" id="statPm">—</strong><span class="stat-sub" id="statPmSub"></span><div class="meter"><i id="meterPm"></i></div></article>
+      </div>
+    </section>
+
+    <!-- Plan your day -->
+    <section class="plan card" aria-label="Plan your day">
+      <div class="plan-head">
+        <div>
+          <h2 class="plan-title">Plan your day</h2>
+          <p class="plan-tag">Mausam dekho, din plan karo.</p>
+        </div>
+        <div class="score-ring" role="img" aria-label="Outdoor score" id="scoreRingWrap">
+          <svg viewBox="0 0 96 96" width="96" height="96" aria-hidden="true">
+            <circle class="ring-track" cx="48" cy="48" r="40"/>
+            <circle class="ring-fill" id="scoreRing" cx="48" cy="48" r="40"/>
+          </svg>
+          <div class="score-center"><strong id="scoreValue">--</strong><small>outdoor score</small></div>
+        </div>
+      </div>
+      <p id="scoreVerdict" class="score-verdict">—</p>
+      <ul class="plan-tips">
+        <li><span class="tip-icon" aria-hidden="true">◷</span><div><strong>Best outdoor window</strong><p id="tipWindow">—</p></div></li>
+        <li><span class="tip-icon" aria-hidden="true">☂</span><div><strong>Umbrella?</strong><p id="tipUmbrella">—</p></div></li>
+        <li><span class="tip-icon" aria-hidden="true">◐</span><div><strong>What to wear</strong><p id="tipClothing">—</p></div></li>
+        <li><span class="tip-icon" aria-hidden="true">≈</span><div><strong>Body care</strong><p id="tipBody">—</p></div></li>
+      </ul>
+      <p class="plan-note">Score is computed live from temperature, rain chance, wind, humidity, UV and air quality.</p>
+    </section>
+
+    <!-- Hourly -->
+    <section aria-label="Next 24 hours">
+      <h2 class="section-title">Next 24 hours</h2>
+      <div class="card chart-card">
+        <canvas id="tempChart" height="150" aria-label="Temperature curve for the next 24 hours" role="img"></canvas>
+        <p class="chart-legend"><span class="legend-line"></span> Temperature <span class="legend-bar"></span> Rain chance</p>
+      </div>
+      <div id="hourlyStrip" class="hourly-strip" tabindex="0" aria-label="Hourly forecast, scroll sideways"></div>
+    </section>
+
+    <!-- 7 day -->
+    <section aria-label="7-day forecast">
+      <h2 class="section-title">7-day forecast</h2>
+      <div class="card daily-card"><ol id="dailyList" class="daily-list"></ol></div>
+    </section>
+
+    <!-- Saved cities -->
+    <section aria-label="Saved cities">
+      <h2 class="section-title">Saved cities <small class="section-note">compare live, up to 6</small></h2>
+      <div id="savedStrip" class="saved-strip"></div>
+      <p id="savedEmpty" class="saved-empty card">No saved cities yet. Tap <strong>Save city</strong> above and it will appear here with its live temperature.</p>
+    </section>
+  </div>
+
+  <footer class="footer">
+    <p><strong>SkyCast</strong> · Mausam dekho, din plan karo.</p>
+    <p>Live data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (forecast, geocoding &amp; air quality). No sign-up, no tracking — your saved cities stay in your browser.</p>
+  </footer>
+</main>
+
+<p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
+<script src="gsap-enhance.js" defer></script>
+<script src="script.js" defer></script>
+</body>
+</html>
